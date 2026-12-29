@@ -1,0 +1,234 @@
+'use strict';
+let stream, peer, room, sampleTimer, finished=false, request=0, isSample=false;
+let admitted=false, staged=false, muted=false, studio=false;
+const enabled={audio:true,video:true};
+
+function synthetic(){
+    const canvas=document.createElement('canvas');
+    canvas.width=1280;canvas.height=720;
+    const ctx=canvas.getContext('2d');
+    const colors=[['#225978','#90e1e5'],['#654580','#dcb8fa'],['#205e55','#99e6c1'],['#8d4c40','#ffbe99']];
+    const name=$('name').value.trim()||'Guest';
+    const [dark,light]=colors[name.charCodeAt(0)%colors.length];
+    const bg=ctx.createLinearGradient(0,0,1280,720);
+    bg.addColorStop(0,dark);bg.addColorStop(1,'#111727');
+    function paint(){
+        const t=performance.now()/1100;
+        ctx.fillStyle=bg;ctx.fillRect(0,0,1280,720);
+        for(let i=0;i<3;i++){
+            ctx.beginPath();ctx.fillStyle=light+'16';
+            ctx.moveTo(0,720);
+            for(let x=0;x<=1280;x+=8)ctx.lineTo(x,455+i*71+75*Math.cos(x/220+t+i));
+            ctx.lineTo(1280,720);ctx.fill();
+        }
+        ctx.beginPath();ctx.arc(640,320,122,0,Math.PI*2);ctx.fillStyle=light;ctx.fill();
+        ctx.fillStyle='#102134';ctx.font='bold 96px Segoe UI';ctx.textAlign='center';
+        ctx.fillText(name.split(/\s+/).slice(0,2).map(n=>[...n][0]).join('').toUpperCase(),640,354,208);
+        ctx.font='600 23px Segoe UI';ctx.fillStyle='#ffffffbf';ctx.fillText('TEST FEED',640,510);
+    }
+    paint();
+    sampleTimer=setInterval(paint,80);
+    return canvas.captureStream(12);
+}
+function release(){
+    clearInterval(sampleTimer);
+    stopTracks(stream);stream=null;
+    $('self').srcObject=null;
+    $('toggles').hidden=true;
+    $('source').hidden=true;
+    $('off').hidden=false;
+    $('join').disabled=true;
+    $('stopPreview').hidden=true;
+}
+let scan=0,previewRequested=false;
+async function devices(){
+    const pass=++scan;
+    let all;
+    try { all=await navigator.mediaDevices.enumerateDevices(); }
+    catch { $('deviceHint').textContent='Could not list devices. Check site permissions, then refresh devices.';return; }
+    if(pass!==scan || finished)return;
+    for(const [id,kind] of [['camera','videoinput'],['audio','audioinput']]){
+        const select=$(id),old=select.value;
+        const current=!isSample && stream?.getTracks().find(t=>kind===t.kind+'input')?.getSettings().deviceId;
+        select.length=1;
+        for(const device of all.filter(d=>d.kind===kind && d.deviceId && d.deviceId!=='default')){
+            select.add(new Option(device.label||'Device '+select.length,device.deviceId));
+        }
+        select.value=old||current||'';
+        if(select.selectedIndex<0)select.selectedIndex=0;
+    }
+    const available=$('camera').length>1 && $('audio').length>1;
+    $('deviceHint').textContent=available?'Choose your inputs below. Changing one updates your private preview.':
+        'Allow camera and microphone access to see your devices. If blocked, check site permissions and refresh.';
+    $('devices').textContent=available?'Preview camera & mic':'Allow & preview camera and mic';
+    $('devices').hidden=!!stream&&!isSample;
+}
+$('refreshDevices').onclick=devices;
+navigator.mediaDevices?.addEventListener?.('devicechange',devices);
+async function preview(sample){
+    const id=++request;
+    previewRequested=!sample;
+    scan++;
+    release();
+    isSample=sample;
+    $('stopPreview').hidden=false;
+    try {
+        const result=sample?synthetic():await navigator.mediaDevices.getUserMedia({
+            video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30},
+                ...($('camera').value?{deviceId:{exact:$('camera').value}}:{})},
+            audio:{echoCancellation:true,noiseSuppression:true,
+                ...($('audio').value?{deviceId:{exact:$('audio').value}}:{})}
+        });
+        if(finished || request!==id)return stopTracks(result);
+        for(const track of result.getTracks())if(!sample)track.enabled=enabled[track.kind];
+        stream=result;
+        $('self').srcObject=stream;
+        $('source').textContent=sample?'Test feed · Silent':'You';
+        $('off').hidden=true;
+        $('toggles').hidden=sample;
+        $('mic').textContent=enabled.audio?'Mute mic':'Unmute mic';
+        $('video').textContent=enabled.video?'Camera off':'Camera on';
+        $('source').hidden=false;
+        $('join').disabled=false;
+        $('notice').textContent='Only you can see this. The host gets your feed after you ask to join and they approve.';
+        if(!sample) devices().catch(()=>{});
+        stream.getTracks().forEach(track=>track.onended=()=>{
+            if(stream!==result)return;
+            if($('setup').hidden)return finish('A device disconnected. Ask for a new link to choose your devices.');
+            release();
+            devices();
+            $('notice').textContent='Device disconnected. Choose another camera or mic to preview again.';
+        });
+    } catch (error) {
+        if(request!==id || finished)return;
+        $('stopPreview').hidden=true;
+        $('devices').hidden=false;
+        await devices();
+        if(request!==id || finished)return;
+        $('notice').textContent=error.name==='NotAllowedError'?
+            'Allow the camera and microphone in your browser’s site settings, then preview again.':
+            'Camera or mic unavailable. Choose a different device, or close other apps using it and retry.';
+    }
+}
+$('stopPreview').onclick=()=>{request++;previewRequested=false;release();$('devices').hidden=false;$('notice').textContent='Preview stopped. Your devices are off.'};
+$('sample').onclick=()=>{$('devices').hidden=false;preview(true)};
+$('devices').onclick=()=>preview(false);
+for(const select of [$('camera'),$('audio')])select.onchange=()=>{
+    if(previewRequested&&!finished&&!$('setup').hidden)preview(false);
+};
+for(const [id,kind,on,off] of [['mic','audio','Mute mic','Unmute mic'],['video','video','Camera off','Camera on']]){
+    $(id).onclick=()=>{
+        const track=stream?.getTracks().find(t=>t.kind===kind);
+        if(!track)return;
+        track.enabled=!track.enabled;
+        enabled[kind]=track.enabled;
+        $(id).textContent=track.enabled?on:off;
+        $(id).setAttribute('aria-pressed',String(!track.enabled));
+    };
+}
+$('join').onclick=()=>{
+    if(!$('name').value.trim()){
+        $('notice').textContent='Enter a display name first.';
+        $('name').focus();return;
+    }
+    $('name').disabled=true;
+    $('setup').hidden=$('join').hidden=true;
+    $('leave').hidden=false;
+    $('status').textContent='Requesting…';
+    room.send({type:'join',token,name:$('name').value.trim()});
+};
+function message(msg){
+    if(finished)return;
+    if(msg.type==='preview'){
+        studio=msg.studio===true;
+        if(studio){
+            document.querySelector('.mode').textContent='Studio guest';
+            document.querySelector('#remote .label').textContent='Guest call';
+            $('privacy').hidden=false;
+            $('privacy').textContent='After approval the host can see and hear you and may put you on a live broadcast or recording. Direct calls may reveal your IP to the host. Join only if you trust them.';
+        }
+        $('devices').disabled=$('sample').disabled=false;
+        devices().catch(()=>{});
+    }
+    if(msg.type==='waiting'){
+        $('status').textContent='Waiting for approval';
+        $('notice').textContent='The host sees your name only. Your preview is still private.';
+    }
+    if(msg.type==='admitted'){
+        admitted=true;
+        $('title').textContent=studio?'Guest call':'Rehearsal room';
+        $('remote').hidden=false;
+        $('listen').hidden=false;
+        $('views').classList.add('connected');
+        peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:stream,video:$('return'),
+            signal:data=>room.send({type:'signal',data}),
+            onLocalPause:paused=>{$('uploadPause').hidden=!paused;},
+            onRemotePause:paused=>{
+                $('return').style.visibility=paused?'hidden':'visible';
+                $('downloadPause').hidden=!paused;
+            },
+            changed:()=>{},failed:()=>finish('Connection failed. Ask for a new link and try another network.')});
+    }
+    if(msg.type==='signal')peer?.receive(msg.data);
+    if(msg.type==='stage'){
+        staged=msg.on;
+        peer?.setStaged(staged);
+        $('selfToggle').hidden=!staged;
+        $('local').hidden=staged;
+        $('selfToggle').textContent='Show my preview';
+    }
+    if(msg.type==='mute')muted=msg.on;
+    if(admitted){
+        $('status').textContent=(staged?'On stage':'Backstage')+(muted?' · Host muted you':'');
+        $('notice').textContent=studio?(staged?'You are on stage and may be live or recorded.':'Backstage. The host can see and hear you.'):staged?
+            'Approved guests can see you on stage. This rehearsal is not broadcast.':
+            'The host can preview you privately. You are not on the rehearsal stage.';
+    }
+}
+$('selfToggle').onclick=()=>{
+    $('local').hidden=!$('local').hidden;
+    $('selfToggle').textContent=$('local').hidden?'Show my preview':'Hide my preview';
+};
+$('listen').onclick=()=>{
+    const video=$('return');
+    video.muted=!video.muted;
+    $('listen').textContent=video.muted?'Listen to stage':'Silence stage';
+    video.play().catch(()=>{});
+};
+function finish(reason){
+    if(finished)return;
+    finished=true;
+    peer?.close();room?.close();release();
+    $('remote').hidden=true;
+    $('local').hidden=false;
+    $('uploadPause').hidden=$('downloadPause').hidden=$('selfToggle').hidden=true;
+    $('setup').hidden=$('join').hidden=$('leave').hidden=$('listen').hidden=true;
+    $('views').classList.remove('connected');
+    $('status').textContent='Disconnected';
+    $('notice').textContent=reason;
+    $('off').querySelector('strong').textContent='You are offline';
+    $('off').querySelector('small').textContent='Your camera and mic are off.';
+}
+$('leave').onclick=()=>finish('You left the room. Ask for a new invite to join again.');
+window.addEventListener('pagehide',()=>finish('Left'));
+if(remotePage){
+    try{
+        room=Direct.guest(token,message,finish);
+        const localTest=location.hostname==='127.0.0.1'&&typeof PeerIntro==='undefined';
+        $('lookupRow').hidden=localTest;
+        $('lookup').checked=!localTest;
+        message({type:'preview',studio:true});
+        if(typeof PeerIntro!=='undefined')$('privacy').textContent+=' GitHub serves this page. PeerJS handles network setup only. No media relay.';
+    }catch{
+        finish('Ask the host to send you a private guest link.');
+        if(!token){
+            $('off').querySelector('strong').textContent='Dono Fusion';
+            $('off').querySelector('small').textContent='Open the full invitation from your host to join.';
+            $('status').textContent='Invite required';
+        }
+    }
+}else if(!token)finish('Missing invitation. Ask the host for a new link.');
+else {
+    $('devices').disabled=$('sample').disabled=true;
+    room=signalSocket({type:'preview'},message,finish);
+}

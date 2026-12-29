@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src wss://0.peerjs.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<script defer src="./peer-intro.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dono Fusion · Guest green room</title>
+<link rel="stylesheet" href="./room.css">
+<script defer src="./quality.js"></script>
+<script defer src="./media.js"></script>
+<script defer src="./direct.js"></script>
+<script defer src="./guest.js"></script>
+</head>
+<body>
+<header><div class="brand"><i></i>Dono Fusion</div><span class="mode">Studio guest</span><span class="spacer"></span><button id="leave" hidden>Leave room</button></header>
+<main class="green">
+<div class="section"><h1 id="title">Guest green room</h1><span class="tag" id="status">Private preview</span></div>
+<div class="guestgrid">
+    <div id="views">
+        <div class="screen" id="remote" hidden><video muted playsinline autoplay id="return"></video><span class="label">Rehearsal stage</span></div>
+        <div class="screen" id="local"><video playsinline muted autoplay id="self"></video><div class="standby" id="off"><i></i><strong>Check your camera and mic</strong><small>Your preview stays private until the host approves you.</small></div><span class="label" id="source" hidden></span></div>
+    </div>
+    <section class="guesttools">
+        <label for="name">Display name</label>
+        <input id="name" maxlength="48" placeholder="Your name" autocomplete="off">
+        <div id="setup">
+            <h2>Choose your setup</h2>
+            <p id="deviceHint" role="status">Allow camera and microphone access to see your devices. Preview stays private.</p>
+            <button id="devices" disabled>Allow &amp; preview camera and mic</button>
+            <label for="camera">Camera or virtual camera</label>
+            <select id="camera"><option value="">Default camera</option></select>
+            <label for="audio">Microphone</label>
+            <select id="audio"><option value="">Default microphone</option></select>
+            <button id="refreshDevices">Refresh devices</button>
+            <button id="sample">Try a sample instead</button>
+            <button id="stopPreview" hidden>Stop preview</button>
+        </div>
+        <div class="buttons" hidden id="toggles"><button id="mic">Mute mic</button><button id="video">Camera off</button></div>
+        <p id="privacy" hidden></p>
+        <label id="lookupRow" hidden><input type="checkbox" id="lookup"> Use Google STUN for address lookup only</label>
+        <button id="join" class="primary" disabled>Ask to join</button>
+        <button id="listen" hidden>Listen to stage</button>
+        <button id="selfToggle" hidden>Show my preview</button>
+        <p id="uploadPause" hidden>Showing your avatar while your connection recovers. Mic settings are unchanged.</p>
+        <p id="downloadPause" hidden>Stage video paused to protect audio. It will retry automatically.</p>
+        <p id="notice" role="status">The host chooses when you appear on stage.</p>
+    </section>
+</div>
+</main>
+</body>
+</html>

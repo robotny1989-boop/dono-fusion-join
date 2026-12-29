@@ -1,0 +1,161 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:#0e1117;color:#f3f6fc;--line:#2a333f;--green:#66e4be;--soft:#a3b0c2}
+[hidden]{display:none!important}
+#shareStatus{color:#70ead1}
+.direct-invite{margin-bottom:18px;padding:14px 16px;gap:6px}
+.direct-invite #sharing{border:0;padding:0}
+.direct-invite #notice:empty{display:none}
+.direct-invite #notice{font-weight:600;color:var(--green)}
+#lookupRow{margin-top:10px}
+#lookupRow input{width:auto;vertical-align:middle;min-height:0;accent-color:var(--green)}
+body{margin:0}
+header,.section,.buttons,.controls,.brand,.invitebox{display:flex;align-items:center;gap:10px}
+header{height:72px;padding:0 3%;background:#141920;border-bottom:1px solid var(--line)}
+.brand{font-size:20px;letter-spacing:-.6px;font-weight:700;margin-right:8px}
+i{display:inline-block;position:relative;width:1.5em;height:1.5em;transform:rotate(-35deg)}
+i:before,i:after{content:"";position:absolute;width:.95em;height:.6em;border-radius:1em;border:.17em solid var(--green);top:.12em;left:0}
+i:after{top:.53em;left:.22em;border-color:#80b9ff}
+.mode,.tag,.state,.label{font-weight:600;font-size:13px;line-height:1.4;display:inline-block}
+.mode,.tag,.label{padding:5px 10px;border-radius:7px;background:#252e3a;color:#c5d4e6}
+.mode,.active .state{color:var(--green)}
+.mode{background:#16342f}
+.spacer{flex:1}
+button,input,select{background:#212936;color:inherit;font:600 14px "Segoe UI",sans-serif;border:1px solid #384455;border-radius:8px;padding:10px 14px;min-height:39px;cursor:pointer;transition:background .16s}
+button:hover{background:#313e51}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #96cfff;outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+.primary{color:#061914;background:var(--green);border-color:transparent}
+.primary:hover{background:#88f2d0}
+button[aria-pressed=true]{background:#204536;color:#a2f6d4;border-color:#37755c}
+.remove:hover,.mute[aria-pressed=true],#leave:hover{background:#4d252a;color:#ffb7bc;border-color:#88414a}
+h1,h2,p{margin:0}
+h1{font-size:23px;letter-spacing:-.5px}
+h2{font-size:17px}
+a{color:#94caff;font-size:14px}
+p,small,#notice{color:var(--soft);font-size:14px;line-height:1.55}
+.section{justify-content:space-between;margin-bottom:16px}
+main{max-width:1680px;margin:auto}
+.console{display:grid;grid-template-columns:minmax(0,1fr) minmax(370px,34%);height:calc(100vh - 72px)}
+.left,aside,.green{padding:26px clamp(20px,2.5vw,44px)}
+.left,aside{overflow:auto}
+aside{background:#12171f;border-left:1px solid var(--line);padding-inline:20px}
+.screen,.person,.invitebox,.guesttools,#empty{overflow:hidden;background:#181e27;border-radius:14px;border:1px solid var(--line)}
+.screen,.tile{position:relative;background:#0a101a;aspect-ratio:16/9}
+video,canvas{display:block;width:100%;height:100%;object-fit:contain}
+.standby{position:absolute;inset:0;display:grid;gap:8px;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 100%,#192935,#10151e 76%);text-align:center;padding:15px}
+.standby i{font-size:32px;margin-bottom:12px}
+.standby strong{font-size:21px}
+.caption{margin:12px 0 22px}
+.invitebox{justify-content:space-between;gap:13px;flex-wrap:wrap;padding:19px}
+.invitebox h2{margin-bottom:4px}
+#notice{overflow-wrap:anywhere}
+#sharing{width:100%;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:#b8cde6;font-weight:600;font-size:14px}
+#sharing p{margin:10px 0 0}
+#sharing .buttons{flex-wrap:wrap;margin-top:12px}
+#empty{text-align:center;background:transparent;border-style:dashed;color:var(--soft);padding:34px 0}
+.person{padding:12px;display:grid;grid-template-columns:118px 1fr;gap:11px;margin-bottom:12px}
+.tile{border-radius:8px;overflow:hidden;align-self:center}
+.info{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-width:0}
+.info strong{font-size:16px;overflow-wrap:anywhere}
+.state{color:#aacdff}
+.info small{font-size:12px;font-variant-numeric:tabular-nums}
+.controls{grid-column:1/-1;flex-wrap:wrap;gap:6px}
+.controls button{font-size:13px;min-height:34px;padding:7px 10px}
+.controls .remove{margin-left:auto}
+.active{border-color:#346b5c}
+.person.active,.person.voice-only{grid-template-columns:1fr}
+.person.active .tile,.person.voice-only .tile{display:none}
+.voice-only .info small{color:#ffd18a}
+.active .stage{background:#253b39;color:#abeed9}
+.green{max-width:1400px}
+.guestgrid{display:grid;grid-template-columns:minmax(0,1fr) 328px;gap:24px;align-items:start}
+.guesttools{padding:22px}
+.guesttools h2{margin:22px 0 12px}
+label{display:block;color:#c8d3df;font-size:14px;font-weight:600;margin-bottom:6px}
+input,select{width:100%;background:#10151e;cursor:auto;font-weight:400;font-size:15px}
+select{margin-bottom:12px;cursor:pointer}
+.guesttools button{width:100%;margin-top:10px}
+.guesttools p{margin-top:18px}
+#join{margin-top:20px}
+/* The booth is a single pre-rendered plate, outside the captured stage and camera. */
+.standby{
+    background:linear-gradient(0deg,#040910fa 0%,#070e19c4 16%,transparent 52%),url('./studio.webp') center / cover;
+    place-content:end start;justify-items:start;text-align:left;gap:4px;
+    padding:clamp(16px,3vw,38px)
+}
+.standby i{display:none}
+.standby strong{font-size:clamp(18px,2.3vw,31px);line-height:1.2;letter-spacing:-.6px}
+.standby small{color:#d4e2ed}
+.screen{border-color:#354354}
+.green .guesttools{background:linear-gradient(160deg,#1b2531,#131b25 65%);border-color:#303f50}
+.green .tag{color:#a6f2dd;background:#17332f}
+.green .tag:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin:0 8px 1px 0}
+.green #devices{background:#283d49;color:#d4faff;border-color:#436878}
+.green #devices:hover{background:#324e5e}
+.green #sample{background:transparent;border-color:transparent;color:#adcae2;font-weight:500;margin:0}
+.green #sample:hover{text-decoration:underline}
+.green #join{margin-top:8px}
+.green #join:disabled{background:#303e4b;color:#b4c1cb;opacity:1}
+.green .guesttools p{margin-top:12px}
+.green label{font-weight:500}
+.green #setup h2{margin-top:18px;padding-top:15px;border-top:1px solid #354251}
+.green .buttons{gap:6px}
+@media(max-width:930px){
+    .green .guesttools{display:grid;grid-template-columns:1fr;justify-items:stretch}
+    .green .standby{padding:16px}
+    .green .connected #local{width:min(180px,46%)}
+}
+@media(max-width:560px){
+    .green .standby strong{font-size:18px}
+    .green .standby small{font-size:12px}
+    .green .section{gap:6px}
+    .green .guesttools{padding:16px}
+    .green .guesttools select{min-width:0;max-width:100%}
+    .green .guesttools{grid-template-columns:minmax(0,1fr)}
+}
+.label{position:absolute;left:12px;bottom:12px;background:#070a10cf}
+.connected #local{width:36%;margin-top:15px}
+/* Only the Studio operator dock. Keep the return canvas drawing for guests. */
+html:has(body.docked),body.docked{background:#161b21;font-size:12px;overflow:hidden}
+.docked .invitebox:has(#shareStatus:empty):has(.buttons[hidden]){margin:0}
+.docked #shareStatus:empty{display:none}
+.docked .console{display:block;height:auto}
+.docked .left,.docked header :is(.brand,.mode,.spacer),.docked aside>.section,.docked #empty,
+.docked #revoke:disabled{display:none}
+.docked aside{border:0;background:transparent;padding:0;overflow:visible}
+.docked header{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 0 0;height:auto;border:0;background:none}
+.docked .direct-invite{display:block;padding:0;margin:0;border:0;border-radius:0;background:none}
+.docked .direct-invite #notice{display:block;font-size:12px;line-height:1.4}
+.docked .direct-invite #notice:empty{display:none}
+.docked #sharing .buttons{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:6px}
+.docked #revoke{grid-column:1/-1;justify-self:start;color:#b6cee1;border:0;background:none;padding:2px 0;min-height:20px}
+.docked #shareStatus,.docked .caption{font-size:12px;line-height:1.35;margin:5px 0 8px}
+.docked #shareStatus{color:#b0bed0}
+.docked button{font-size:12px;padding:5px 8px;min-height:30px}
+.docked .person{grid-template-columns:78px minmax(0,1fr);padding:8px;gap:7px;border-radius:9px;margin-bottom:6px}
+.docked .person.active,.docked .person.voice-only{grid-template-columns:1fr}
+.docked .info strong{font-size:14px}
+.docked .info small,.docked .state{font-size:11px}
+.docked .controls{gap:5px;flex-wrap:wrap}
+.docked .controls button{flex:auto}
+.docked .controls .remove{margin-left:auto}
+.docked .person.active{background:#142c2b}
+@media(max-width:930px){
+    .console,.guestgrid{display:block;height:auto}
+    .guesttools{margin-top:14px}
+    aside{border:0}
+    header{padding:12px 16px;flex-wrap:wrap;height:auto}
+    .connected #local{width:45%}
+    .person{grid-template-columns:100px 1fr}
+}
+@media(max-width:560px){
+    .brand{font-size:17px}
+    .section{flex-wrap:wrap}
+    h1{font-size:19px}
+    .green,.left,aside{padding:16px}
+    .standby i{font-size:20px;margin-bottom:0}
+    .standby strong{font-size:16px}
+    .buttons{flex-wrap:wrap}
+    .guesttools{padding:16px}
+}
