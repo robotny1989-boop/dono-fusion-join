@@ -39,6 +39,13 @@
             <button id="stopPreview" hidden>Stop preview</button>
         </div>
         <div class="buttons" hidden id="toggles"><button id="mic">Mute mic</button><button id="video">Camera off</button></div>
+        <section id="roomChat" hidden aria-label="Chat">
+            <div class="buttons"><button id="roomPrivateTab" aria-pressed="true">Private chat</button><button id="roomPublicTab" aria-pressed="false">Multi-Chat</button></div>
+            <small id="roomInfo">Only the host and approved guests</small>
+            <div id="roomPrivate" class="roomLines" role="log"></div>
+            <div id="roomPublic" class="roomLines" role="log" hidden></div>
+            <form id="roomForm"><input id="roomInput" maxlength="1000" autocomplete="off" placeholder="Message the room" aria-label="Private message"><button>Send</button></form>
+        </section>
         <p id="privacy" hidden></p>
         <label id="lookupRow" hidden><input type="checkbox" id="lookup"> Use Google STUN for address lookup only</label>
         <button id="join" class="primary" disabled>Ask to join</button>

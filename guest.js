@@ -137,8 +137,44 @@ $('join').onclick=()=>{
     $('status').textContent='Requesting…';
     room.send({type:'join',token,name:$('name').value.trim()});
 };
+const unread={Private:0,Public:0};
+let pane='Private';
+function tabs(next){
+    pane=next;unread[pane]=0;
+    for(const key of Object.keys(unread)){
+        const button=$('room'+key+'Tab'),feed=$('room'+key);
+        if(!button)continue;
+        button.textContent=(key==='Private'?'Private chat':'Multi-Chat')+(unread[key]?' · '+unread[key]:'');
+        button.setAttribute('aria-pressed',String(pane===key));
+        feed.hidden=pane!==key;
+    }
+    $('roomForm').hidden=pane==='Public';
+    $('roomInfo').textContent=pane==='Public'?'Audience messages · read only':'Only the host and approved guests';
+}
+if($('roomChat')){
+    for(const key of Object.keys(unread))$('room'+key+'Tab').onclick=()=>{
+        tabs(key);const feed=$('room'+key);feed.scrollTop=feed.scrollHeight;
+    };
+    $('roomForm').onsubmit=e=>{
+        e.preventDefault();
+        const input=$('roomInput'),text=input.value.trim();
+        if(finished||!admitted||!text||pane!=='Private')return;
+        room.send({type:'privateChat',text});input.value='';
+    };
+}
 function message(msg){
     if(finished)return;
+    if(msg.type==='chatWait')$('roomInfo').textContent='Not sent. Please slow down and try again.';
+    if(msg.type==='roomChat'&&admitted&&$('roomChat')){
+        const key=msg.scope==='public'?'Public':'Private',feed=$('room'+key);
+        const line=document.createElement('div'),name=document.createElement('b');
+        name.textContent=(key==='Public'?msg.platform+' · '+msg.sender:msg.role==='host'?'Host':msg.sender+' · Guest')+' ';
+        line.append(name,document.createTextNode(msg.text));feed.append(line);
+        if(feed.childElementCount>120)feed.firstChild.remove();
+        if(pane===key)feed.scrollTop=feed.scrollHeight;
+        else {unread[key]++;tabs(pane)}
+        return;
+    }
     if(msg.type==='preview'){
         studio=msg.studio===true;
         if(studio){
@@ -156,6 +192,7 @@ function message(msg){
     }
     if(msg.type==='admitted'){
         admitted=true;
+        if($('roomChat')&&msg.chat)$('roomChat').hidden=false;
         $('title').textContent=studio?'Guest call':'Rehearsal room';
         $('remote').hidden=false;
         $('listen').hidden=false;
@@ -198,6 +235,7 @@ $('listen').onclick=()=>{
 function finish(reason){
     if(finished)return;
     finished=true;
+    if($('roomChat')){$('roomChat').hidden=true;$('roomPrivate').replaceChildren();$('roomPublic').replaceChildren();$('roomInput').value=''}
     peer?.close();room?.close();release();
     $('remote').hidden=true;
     $('local').hidden=false;

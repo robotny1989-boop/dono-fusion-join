@@ -159,3 +159,14 @@ html:has(body.docked),body.docked{background:#161b21;font-size:12px;overflow:hid
     .buttons{flex-wrap:wrap}
     .guesttools{padding:16px}
 }
+#roomChat{margin-top:12px;border-top:1px solid var(--line);min-width:0}
+#roomChat button{padding:7px;font-size:13px;min-width:0}
+#roomChat [aria-pressed=true]{color:#7deacc;background:#123530;border-color:#338671}
+#roomInfo{display:block;color:#a1baca;margin:8px 0;font-size:12px}
+.roomLines{height:clamp(90px,19vh,250px);overflow:auto;background:#0e151e;border:1px solid var(--line);border-radius:8px;padding:9px;font:14px/1.45 'Segoe UI',sans-serif;overflow-wrap:anywhere}
+.roomLines div+div{margin-top:6px}
+.roomLines b{color:#87e9d0}
+.roomLines:empty:before{content:"Waiting for messages…";color:#91a4bc}
+#roomForm{display:flex;gap:6px;margin-top:6px}
+#roomForm input{min-width:0;flex:1;margin:0}
+#roomForm button{width:auto;margin:0;padding:6px 12px}
