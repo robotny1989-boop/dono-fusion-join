@@ -1,6 +1,7 @@
 'use strict';
 let stream, peer, room, sampleTimer, finished=false, request=0, isSample=false;
 let admitted=false, staged=false, muted=false, studio=false;
+let playbackBlocked=false;
 const enabled={audio:true,video:true};
 
 function synthetic(){
@@ -131,6 +132,7 @@ $('join').onclick=()=>{
         $('notice').textContent='Enter a display name first.';
         $('name').focus();return;
     }
+    $('return').muted=false;
     $('name').disabled=true;
     $('setup').hidden=$('join').hidden=true;
     $('leave').hidden=false;
@@ -197,6 +199,7 @@ function message(msg){
         if($('roomChat')&&msg.chat)$('roomChat').hidden=false;
         $('title').textContent=studio?'Guest call':'Rehearsal room';
         $('remote').hidden=false;
+        $('roomChat')?.before($('listen'));
         $('listen').hidden=false;
         $('views').classList.add('connected');
         peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:stream,video:$('return'),onAudio:checkAudio,
@@ -206,7 +209,18 @@ function message(msg){
                 $('return').style.visibility=paused?'hidden':'visible';
                 $('downloadPause').hidden=!paused;
             },
-            changed:()=>{},failed:()=>finish('Connection failed. Ask for a new link and try another network.')});
+            changed:()=>{const player=$('return');
+                player.play().then(reportPlayer,error=>{
+                    if(error.name==='AbortError')return;
+                    if(!player.muted){
+                        playbackBlocked=true;
+                        player.muted=true;
+                        player.play().catch(()=>{});
+                        reportPlayer();
+                        $('listen').focus({preventScroll:true});
+                    }
+                });
+            },failed:()=>finish('Connection failed. Ask for a new link and try another network.')});
     }
     if(msg.type==='signal')peer?.receive(msg.data);
     if(msg.type==='stage'){
@@ -231,8 +245,8 @@ $('selfToggle').onclick=()=>{
 let canReport=false,lastStatus,lastReport=0,lastEnergy=0,lastPackets=0,signalState='waiting';
 function reportPlayer(){
     const video=$('return');
-    const hearing=video.muted||!video.volume?'muted':video.paused?'blocked':signalState;
-    $('listen').textContent=video.muted?'Turn on stage audio':video.paused?'Retry stage audio':'Mute stage audio';
+    const hearing=playbackBlocked?'blocked':video.muted||!video.volume?'muted':!video.srcObject?'waiting':video.paused?'blocked':signalState;
+    $('listen').textContent=hearing==='blocked'?'Click to enable stage audio':video.muted?'Turn on stage audio':'Mute stage audio';
     if(canReport&&!finished&&(hearing!==lastStatus||Date.now()-lastReport>5000)){
         lastReport=Date.now();
         room.send({type:'signal',data:{hearing}});
@@ -246,8 +260,9 @@ function checkAudio(stats){
 }
 $('listen').onclick=()=>{
     const video=$('return');
-    video.muted=!video.muted&&!video.paused;
-    video.play().then(reportPlayer,reportPlayer);
+    video.muted=!playbackBlocked&&!video.muted&&!video.paused;
+    playbackBlocked=false;
+    video.play().then(reportPlayer,()=>{playbackBlocked=true;reportPlayer()});
 };
 function finish(reason){
     if(finished)return;
