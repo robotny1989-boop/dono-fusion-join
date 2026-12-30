@@ -155,7 +155,11 @@ function mediaPeer({outgoing,video,signal,changed,failed,host,lookup=false,onSta
         video.srcObject=null;
     }
     if(host) work=describe().catch(fail);
-    return {close,setStaged(on){if(!host){backstage=!on;applyVideo();}},receive:data=>{work=work.then(()=>receive(data)).catch(fail)}};
+    return {close,async switchVideo(track){
+        await changes;
+        await videoSender.replaceTrack(track);
+        applyVideo();
+    },setStaged(on){if(!host){backstage=!on;applyVideo();}},receive:data=>{work=work.then(()=>receive(data)).catch(fail)}};
 }
 
 function stopTracks(stream) {

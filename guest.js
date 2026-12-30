@@ -3,6 +3,75 @@ let stream, peer, room, sampleTimer, finished=false, request=0, isSample=false;
 let admitted=false, staged=false, muted=false, studio=false;
 let playbackBlocked=false;
 const enabled={audio:true,video:true};
+const profile=document.createElement('div');
+profile.innerHTML='<input hidden id="profileFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="buttons"><canvas id="face" width="64" height="64" hidden></canvas><button id="choosePhoto">Choose profile photo</button><button id="clearPhoto" hidden>Remove</button></div><small id="photoHint" role="status">Optional · Use instead of your camera during this call.</small>';
+$('refreshDevices').after(profile);
+const swap=document.createElement('button');
+swap.id='photoSwitch';swap.hidden=true;
+$('toggles').after(swap);
+let portrait,photoStream,ticker,photoBusy=false;
+function sourceStream(){
+    return photoStream?new MediaStream([...stream.getAudioTracks(),photoStream.getVideoTracks()[0]]):stream;
+}
+function photoControls(){
+    swap.hidden=!portrait||!stream||finished;
+    swap.textContent=photoStream?'Return to camera':'Use profile photo';
+    $('video').hidden=!!photoStream;
+    $('face').hidden=$('clearPhoto').hidden=!portrait;
+    $('clearPhoto').disabled=$('choosePhoto').disabled=!!photoStream||photoBusy;
+    $('choosePhoto').textContent=portrait?'Change photo':'Choose profile photo';
+}
+$('choosePhoto').onclick=()=>$('profileFile').click();
+$('clearPhoto').onclick=()=>{
+    portrait=null;photoControls();
+    $('photoHint').textContent='Photo removed.';
+};
+$('profileFile').onchange=async e=>{
+    const file=e.target.files[0];e.target.value='';
+    if(!file||photoStream)return;
+    try{
+        if(file.size>10485760||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error();
+        const image=await createImageBitmap(file);
+        const c=document.createElement('canvas');c.width=c.height=720;
+        const ctx=c.getContext('2d'),size=Math.min(image.width,image.height);
+        ctx.fillStyle='#101923';ctx.fillRect(0,0,720,720);
+        ctx.save();ctx.beginPath();ctx.arc(360,360,192,0,2*Math.PI);ctx.clip();
+        ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,168,168,384,384);
+        ctx.restore();image.close();
+        if(finished||photoStream)return;
+        portrait=c;
+        $('face').getContext('2d').drawImage(c,168,168,384,384,0,0,64,64);
+        $('photoHint').textContent='Ready · Switch anytime with Use profile photo.';
+        photoControls();
+    }catch{$('photoHint').textContent='Choose a valid JPG, PNG or WebP up to 10 MB.'}
+};
+function endPhoto(){
+    clearInterval(ticker);stopTracks(photoStream);photoStream=null;
+}
+swap.onclick=async()=>{
+    if(photoBusy||!stream||!portrait)return;
+    const camera=stream.getVideoTracks()[0],original=stream;
+    photoBusy=swap.disabled=true;photoControls();
+    let next;
+    try{
+        if(!photoStream)next=portrait.captureStream(2);
+        if(peer)await peer.switchVideo(next?next.getVideoTracks()[0]:camera);
+        if(finished||original!==stream){stopTracks(next);return}
+        endPhoto();
+        photoStream=next;
+        camera.enabled=!next;
+        enabled.video=!next;
+        $('video').textContent='Camera off';
+        $('video').setAttribute('aria-pressed','false');
+        $('self').srcObject=sourceStream();
+        $('source').textContent=next?'Profile photo':isSample?'Test feed · Silent':'You';
+        if(next){
+            const refresh=()=>portrait.getContext('2d').drawImage(portrait,0,0,1,1,0,0,1,1);
+            refresh();ticker=setInterval(refresh,1000);
+        }
+    }catch{stopTracks(next);$('notice').textContent='Could not switch video. Try again.'}
+    finally{photoBusy=swap.disabled=false;photoControls()}
+};
 
 function synthetic(){
     const canvas=document.createElement('canvas');
@@ -33,6 +102,8 @@ function synthetic(){
 }
 function release(){
     clearInterval(sampleTimer);
+    if(photoStream)enabled.video=true;
+    endPhoto();swap.hidden=true;
     stopTracks(stream);stream=null;
     $('self').srcObject=null;
     $('toggles').hidden=true;
@@ -84,6 +155,7 @@ async function preview(sample){
         for(const track of result.getTracks())if(!sample)track.enabled=enabled[track.kind];
         stream=result;
         $('self').srcObject=stream;
+        photoControls();
         $('source').textContent=sample?'Test feed · Silent':'You';
         $('off').hidden=true;
         $('toggles').hidden=sample;
@@ -202,7 +274,7 @@ function message(msg){
         $('roomChat')?.before($('listen'));
         $('listen').hidden=false;
         $('views').classList.add('connected');
-        peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:stream,video:$('return'),onAudio:checkAudio,
+        peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:sourceStream(),video:$('return'),onAudio:checkAudio,
             signal:data=>room.send({type:'signal',data}),
             onLocalPause:paused=>{$('uploadPause').hidden=!paused;},
             onRemotePause:paused=>{
