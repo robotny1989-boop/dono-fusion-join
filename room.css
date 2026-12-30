@@ -101,6 +101,9 @@ select{margin-bottom:12px;cursor:pointer}
 .green label{font-weight:500}
 .green #setup h2{margin-top:18px;padding-top:15px;border-top:1px solid #354251}
 .green .buttons{gap:6px}
+#guestSettings{border:1px solid #364659;border-radius:10px;padding:10px;margin:10px 0;background:#111923}
+#guestSettings summary{cursor:pointer;color:#a6f2dd;font-weight:600}
+#guestSettings[open] summary{margin-bottom:10px}
 #face{width:42px;height:42px;border-radius:50%;flex:none}
 #choosePhoto,#clearPhoto{width:auto;flex:1;padding:8px;font-size:13px}
 #photoHint{display:block;margin:6px 0 10px;color:#adc5dc}

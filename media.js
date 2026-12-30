@@ -155,7 +155,11 @@ function mediaPeer({outgoing,video,signal,changed,failed,host,lookup=false,onSta
         video.srcObject=null;
     }
     if(host) work=describe().catch(fail);
-    return {close,async switchVideo(track){
+    return {close,async switchAudio(track){
+        const sender=senders.find(s=>s.track?.kind==='audio');
+        if(!sender||stopped)throw Error('No microphone');
+        await sender.replaceTrack(track);
+    },async switchVideo(track){
         await changes;
         await videoSender.replaceTrack(track);
         applyVideo();

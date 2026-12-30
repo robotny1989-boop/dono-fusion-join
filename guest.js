@@ -18,7 +18,8 @@ function photoControls(){
     swap.textContent=photoStream?'Return to camera':'Use profile photo';
     $('video').hidden=!!photoStream;
     $('face').hidden=$('clearPhoto').hidden=!portrait;
-    $('clearPhoto').disabled=$('choosePhoto').disabled=!!photoStream||photoBusy;
+    $('clearPhoto').disabled=!!photoStream||photoBusy;
+    $('choosePhoto').disabled=photoBusy;
     $('choosePhoto').textContent=portrait?'Change photo':'Choose profile photo';
 }
 $('choosePhoto').onclick=()=>$('profileFile').click();
@@ -28,7 +29,7 @@ $('clearPhoto').onclick=()=>{
 };
 $('profileFile').onchange=async e=>{
     const file=e.target.files[0];e.target.value='';
-    if(!file||photoStream)return;
+    if(!file||photoBusy)return;
     try{
         if(file.size>10485760||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error();
         const image=await createImageBitmap(file);
@@ -38,18 +39,39 @@ $('profileFile').onchange=async e=>{
         ctx.save();ctx.beginPath();ctx.arc(360,360,192,0,2*Math.PI);ctx.clip();
         ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,168,168,384,384);
         ctx.restore();image.close();
-        if(finished||photoStream)return;
+        if(finished||photoBusy)return;
+        if(photoStream){
+            pendingPhoto=c;
+            $('face').getContext('2d').drawImage(c,168,168,384,384,0,0,64,64);
+            $('photoHint').textContent='Preview only. Apply to replace the current photo.';
+            applyPhoto.hidden=false;
+            return;
+        }
         portrait=c;
         $('face').getContext('2d').drawImage(c,168,168,384,384,0,0,64,64);
         $('photoHint').textContent='Ready · Switch anytime with Use profile photo.';
         photoControls();
     }catch{$('photoHint').textContent='Choose a valid JPG, PNG or WebP up to 10 MB.'}
 };
+let pendingPhoto;
+const applyPhoto=document.createElement('button');
+applyPhoto.textContent='Apply new photo';applyPhoto.hidden=true;profile.append(applyPhoto);
+applyPhoto.onclick=()=>{
+    if(!pendingPhoto||!photoStream||photoBusy)return;
+    portrait.getContext('2d').drawImage(pendingPhoto,0,0);
+    pendingPhoto=null;applyPhoto.hidden=true;
+    $('photoHint').textContent='Photo updated.';
+};
 function endPhoto(){
+    if(pendingPhoto){
+        pendingPhoto=null;applyPhoto.hidden=true;
+        $('face').getContext('2d').drawImage(portrait,168,168,384,384,0,0,64,64);
+        $('photoHint').textContent='New photo discarded.';
+    }
     clearInterval(ticker);stopTracks(photoStream);photoStream=null;
 }
 swap.onclick=async()=>{
-    if(photoBusy||!stream||!portrait)return;
+    if(changingInput||photoBusy||!stream||!portrait)return;
     const camera=stream.getVideoTracks()[0],original=stream;
     photoBusy=swap.disabled=true;photoControls();
     let next;
@@ -259,7 +281,44 @@ async function preview(sample){
 $('stopPreview').onclick=()=>{request++;previewRequested=false;release();$('devices').hidden=false;$('notice').textContent='Preview stopped. Your devices are off.'};
 $('sample').onclick=()=>{$('devices').hidden=false;preview(true)};
 $('devices').onclick=()=>preview(false);
-for(const select of [$('camera'),$('audio')])select.onchange=()=>{
+const settings=document.createElement('details');
+settings.id='guestSettings';settings.innerHTML='<summary>Devices &amp; profile photo</summary><small id="switchHint" role="status"></small>';
+const selectedInputs={};
+let changingInput=false;
+for(const select of [$('camera'),$('audio')])select.onchange=async()=>{
+    if($('setup').hidden){
+        if(!admitted||changingInput||photoBusy||finished||isSample)return;
+        const video=select.id==='camera',kind=video?'video':'audio';
+        const old=stream.getTracks().find(t=>t.kind===kind);
+        const deviceId=select.value?{deviceId:{exact:select.value}}:{};
+        changingInput=true;
+        $('camera').disabled=$('audio').disabled=swap.disabled=$('mic').disabled=$('video').disabled=true;
+        $('switchHint').textContent='Switching…';
+        let fresh;
+        try{
+            const input=await navigator.mediaDevices.getUserMedia(video?
+                {video:{...deviceId,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}}:
+                {audio:{...deviceId,echoCancellation:true,noiseSuppression:true}});
+            fresh=input.getTracks()[0];
+            if(finished)throw Error();
+            fresh.enabled=enabled[kind]&&!(video&&photoStream);
+            if(!video)await peer.switchAudio(fresh);
+            else if(!photoStream)await peer.switchVideo(fresh);
+            if(finished)throw Error();
+            fresh.onended=old.onended;old.onended=null;
+            stream.removeTrack(old);stream.addTrack(fresh);old.stop();
+            selectedInputs[select.id]=select.value;
+            $('self').srcObject=sourceStream();
+            $('switchHint').textContent=video&&photoStream?'Camera ready. Photo stays on.':'Device changed.';
+        }catch{
+            fresh?.stop();select.value=selectedInputs[select.id];
+            $('switchHint').textContent='Cannot switch. Previous device kept.';
+        }finally{
+            changingInput=false;
+            $('camera').disabled=$('audio').disabled=swap.disabled=$('mic').disabled=$('video').disabled=false;
+        }
+        return;
+    }
     if(previewRequested&&!finished&&!$('setup').hidden)preview(false);
 };
 for(const [id,kind,on,off] of [['mic','audio','Mute mic','Unmute mic'],['video','video','Camera off','Camera on']]){
@@ -279,7 +338,14 @@ $('join').onclick=()=>{
     }
     $('return').muted=false;
     $('name').disabled=true;
-    $('toggles').after(outputPanel);
+    settings.append(profile);
+    if(!isSample)for(const id of ['camera','audio']){
+        selectedInputs[id]=$(id).value;
+        $(id).disabled=true;
+        settings.append(document.querySelector('label[for="'+id+'"]'),$(id));
+    }
+    settings.append(outputPanel,$('refreshDevices'));
+    $('toggles').after(settings);
     $('setup').hidden=$('join').hidden=true;
     $('leave').hidden=false;
     $('status').textContent='Requesting…';
@@ -340,6 +406,7 @@ function message(msg){
     }
     if(msg.type==='admitted'){
         admitted=true;
+        $('camera').disabled=$('audio').disabled=false;
         canReport=msg.listenStatus===true;
         reportPlayer();
         if($('roomChat')&&msg.chat)$('roomChat').hidden=false;
@@ -420,6 +487,7 @@ function finish(reason){
     $('uploadPause').hidden=$('downloadPause').hidden=$('selfToggle').hidden=true;
     $('setup').hidden=$('join').hidden=$('leave').hidden=$('listen').hidden=true;
     outputPanel.hidden=true;
+    settings.hidden=true;
     $('views').classList.remove('connected');
     $('status').textContent='Disconnected';
     $('notice').textContent=reason;
