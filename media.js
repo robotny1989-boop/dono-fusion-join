@@ -16,7 +16,7 @@ function signalSocket(hello,onmessage,onclose) {
 }
 
 // One bidirectional connection per guest, never a second JPEG or PCM return.
-function mediaPeer({outgoing,video,signal,changed,failed,host,lookup=false,onStats,onLocalPause,onRemotePause}) {
+function mediaPeer({outgoing,video,signal,changed,failed,host,lookup=false,onStats,onAudio,onLocalPause,onRemotePause}) {
     const pc = new RTCPeerConnection(peerOptions(lookup));
     const incoming = new MediaStream();
     const pressure=receiverPressure();
@@ -117,6 +117,7 @@ function mediaPeer({outgoing,video,signal,changed,failed,host,lookup=false,onSta
             const stats=await pc.getStats();
             let remote,local,received;
             stats.forEach(s=>{
+                if(s.kind==='audio'&&s.type==='inbound-rtp')onAudio?.(s);
                 if(s.kind!=='video')return;
                 if(s.type==='inbound-rtp')received=s;
                 if(s.type==='remote-inbound-rtp')remote=s;

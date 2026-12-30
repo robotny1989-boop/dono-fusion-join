@@ -192,12 +192,14 @@ function message(msg){
     }
     if(msg.type==='admitted'){
         admitted=true;
+        canReport=msg.listenStatus===true;
+        reportPlayer();
         if($('roomChat')&&msg.chat)$('roomChat').hidden=false;
         $('title').textContent=studio?'Guest call':'Rehearsal room';
         $('remote').hidden=false;
         $('listen').hidden=false;
         $('views').classList.add('connected');
-        peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:stream,video:$('return'),
+        peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:stream,video:$('return'),onAudio:checkAudio,
             signal:data=>room.send({type:'signal',data}),
             onLocalPause:paused=>{$('uploadPause').hidden=!paused;},
             onRemotePause:paused=>{
@@ -226,11 +228,26 @@ $('selfToggle').onclick=()=>{
     $('local').hidden=!$('local').hidden;
     $('selfToggle').textContent=$('local').hidden?'Show my preview':'Hide my preview';
 };
+let canReport=false,lastStatus,lastReport=0,lastEnergy=0,lastPackets=0,signalState='waiting';
+function reportPlayer(){
+    const video=$('return');
+    const hearing=video.muted||!video.volume?'muted':video.paused?'blocked':signalState;
+    $('listen').textContent=video.muted?'Turn on stage audio':video.paused?'Retry stage audio':'Mute stage audio';
+    if(canReport&&!finished&&(hearing!==lastStatus||Date.now()-lastReport>5000)){
+        lastReport=Date.now();
+        room.send({type:'signal',data:{hearing}});
+        lastStatus=hearing;
+    }
+}
+function checkAudio(stats){
+    signalState=stats.packetsReceived<=lastPackets?'waiting':stats.totalAudioEnergy>lastEnergy+.000001?'active':'quiet';
+    lastEnergy=stats.totalAudioEnergy||0;lastPackets=stats.packetsReceived;
+    reportPlayer();
+}
 $('listen').onclick=()=>{
     const video=$('return');
-    video.muted=!video.muted;
-    $('listen').textContent=video.muted?'Listen to stage':'Silence stage';
-    video.play().catch(()=>{});
+    video.muted=!video.muted&&!video.paused;
+    video.play().then(reportPlayer,reportPlayer);
 };
 function finish(reason){
     if(finished)return;
