@@ -112,6 +112,78 @@ function release(){
     $('join').disabled=true;
     $('stopPreview').hidden=true;
 }
+const outputPanel=document.createElement('div');
+outputPanel.innerHTML='<label for="speaker">Headphones or speakers</label><select id="speaker"><option value="">System default</option></select><div class="buttons"><button id="testOutput">Test sound</button><button id="moreOutputs">Find device</button></div><small role="status" id="outputHint"></small>';
+$('audio').after(outputPanel);
+const speaker=$('speaker'),playerOutput=$('return'),outputHint=$('outputHint');
+let selectedOutput='',switching=false;
+const canRoute=typeof playerOutput.setSinkId==='function';
+speaker.disabled=!canRoute;
+$('moreOutputs').hidden=!canRoute||!navigator.mediaDevices?.selectAudioOutput;
+function listOutputs(all){
+    if(!canRoute){outputHint.textContent='Change output in your system sound settings.';return}
+    if(switching)return;
+    speaker.length=1;
+    for(const d of all){
+        if(d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default')
+            speaker.add(new Option(d.label||'Output '+speaker.length,d.deviceId));
+    }
+    speaker.value=selectedOutput;
+    if(speaker.selectedIndex<0){
+        speaker.add(new Option('Previous output unavailable',selectedOutput));
+        speaker.value=selectedOutput;
+        outputHint.textContent='Headphones disconnected? Choose another output.';
+    }else outputHint.textContent=speaker.length===1?'Allow microphone access to see more devices.':'';
+}
+async function chooseOutput(id){
+    if(switching)return;
+    switching=speaker.disabled=true;
+    $('testOutput').disabled=$('moreOutputs').disabled=true;
+    try{
+        await playerOutput.setSinkId(id);
+        selectedOutput=id;
+        outputHint.textContent='Output selected.';
+    }catch{
+        outputHint.textContent='Could not switch. Check device permissions or choose another output.';
+    }finally{
+        speaker.value=selectedOutput;
+        switching=speaker.disabled=false;
+        $('testOutput').disabled=$('moreOutputs').disabled=false;
+    }
+}
+speaker.onchange=()=>chooseOutput(speaker.value);
+$('moreOutputs').onclick=async()=>{
+    try{
+        const d=await navigator.mediaDevices.selectAudioOutput();
+        if(!Array.from(speaker.options).some(o=>o.value===d.deviceId))
+            speaker.add(new Option(d.label||'Selected headphones',d.deviceId));
+        await chooseOutput(d.deviceId);
+    }catch{outputHint.textContent='Output unchanged.'}
+};
+$('testOutput').onclick=async()=>{
+    let ctx,probe;
+    $('testOutput').disabled=true;
+    try{
+        ctx=new AudioContext();
+        const dest=ctx.createMediaStreamDestination();
+        probe=new Audio();probe.srcObject=dest.stream;
+        if(selectedOutput)await probe.setSinkId(selectedOutput);
+        await ctx.resume();await probe.play();
+        const osc=ctx.createOscillator(),level=ctx.createGain(),now=ctx.currentTime;
+        osc.connect(level).connect(dest);
+        level.gain.setValueAtTime(0,now);
+        level.gain.linearRampToValueAtTime(.09,now+.04);
+        level.gain.linearRampToValueAtTime(0,now+.55);
+        osc.start();osc.stop(now+.56);
+        await new Promise(ok=>setTimeout(ok,800));
+        outputHint.textContent='Test finished. No sound? Try another output.';
+    }catch{outputHint.textContent='Test unavailable. Check your sound settings.'}
+    finally{
+        if(probe){probe.pause();stopTracks(probe.srcObject);probe.srcObject=null}
+        ctx?.close().catch(()=>{});
+        $('testOutput').disabled=switching;
+    }
+};
 let scan=0,previewRequested=false;
 async function devices(){
     const pass=++scan;
@@ -119,6 +191,7 @@ async function devices(){
     try { all=await navigator.mediaDevices.enumerateDevices(); }
     catch { $('deviceHint').textContent='Could not list devices. Check site permissions, then refresh devices.';return; }
     if(pass!==scan || finished)return;
+    listOutputs(all);
     for(const [id,kind] of [['camera','videoinput'],['audio','audioinput']]){
         const select=$(id),old=select.value;
         const current=!isSample && stream?.getTracks().find(t=>kind===t.kind+'input')?.getSettings().deviceId;
@@ -206,6 +279,7 @@ $('join').onclick=()=>{
     }
     $('return').muted=false;
     $('name').disabled=true;
+    $('toggles').after(outputPanel);
     $('setup').hidden=$('join').hidden=true;
     $('leave').hidden=false;
     $('status').textContent='Requesting…';
@@ -345,6 +419,7 @@ function finish(reason){
     $('local').hidden=false;
     $('uploadPause').hidden=$('downloadPause').hidden=$('selfToggle').hidden=true;
     $('setup').hidden=$('join').hidden=$('leave').hidden=$('listen').hidden=true;
+    outputPanel.hidden=true;
     $('views').classList.remove('connected');
     $('status').textContent='Disconnected';
     $('notice').textContent=reason;
