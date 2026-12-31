@@ -3,6 +3,12 @@ let stream, peer, room, sampleTimer, finished=false, request=0, isSample=false;
 let admitted=false, staged=false, muted=false, studio=false;
 let playbackBlocked=false;
 const enabled={audio:true,video:true};
+// Ask for a centered voice at the call clock rate, including on mid-call
+// swaps. These are preferences: never reject other supported microphones.
+function voiceInput(device){
+    return {echoCancellation:true,noiseSuppression:true,sampleRate:{ideal:48000},
+        channelCount:{ideal:1},...device};
+}
 const profile=document.createElement('div');
 profile.innerHTML='<input hidden id="profileFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="buttons"><canvas id="face" width="64" height="64" hidden></canvas><button id="choosePhoto">Choose profile photo</button><button id="clearPhoto" hidden>Remove</button></div><small id="photoHint" role="status">Optional · Use instead of your camera during this call.</small>';
 $('refreshDevices').after(profile);
@@ -10,10 +16,33 @@ const swap=document.createElement('button');
 swap.id='photoSwitch';swap.hidden=true;
 $('toggles').after(swap);
 let portrait,photoStream,ticker,photoBusy=false;
+let lens,look;
+if(globalThis.testFusionCooperative===true&&typeof MediaStreamTrackProcessor==='function'&&
+    typeof MediaStreamTrackGenerator==='function'&&typeof OffscreenCanvas==='function'&&typeof VideoFrame==='function'){
+    const choices=document.createElement('label');
+    choices.innerHTML='My camera framing<select><option value="original">Original</option><option value="close">Close-up</option><option value="mono">Black &amp; white</option></select>';
+    look=choices.querySelector('select');
+    profile.before(choices);
+    look.onchange=()=>{
+        if(!stream||photoStream||photoBusy||finished||$('setup').hidden)return;
+        try{
+            const next=guestLens(stream.getVideoTracks()[0],look.value);
+            lens?.close();lens=next;
+            $('self').srcObject=sourceStream();
+        }catch{
+            $('notice').textContent='Camera effect unavailable. Previous framing kept.';
+            look.value=look.dataset.last||'original';
+        }
+        look.dataset.last=look.value;
+    };
+}
 function sourceStream(){
-    return photoStream?new MediaStream([...stream.getAudioTracks(),photoStream.getVideoTracks()[0]]):stream;
+    const track=photoStream?.getVideoTracks()[0]||lens?.track;
+    return track?new MediaStream([...stream.getAudioTracks(),track]):stream;
 }
 function photoControls(){
+    if(admitted)refreshSignal();
+    if(look)look.disabled=!!photoStream||photoBusy;
     swap.hidden=!portrait||!stream||finished;
     swap.textContent=photoStream?'Return to camera':'Use profile photo';
     $('video').hidden=!!photoStream;
@@ -77,11 +106,12 @@ swap.onclick=async()=>{
     let next;
     try{
         if(!photoStream)next=portrait.captureStream(2);
-        if(peer)await peer.switchVideo(next?next.getVideoTracks()[0]:camera);
+        if(peer)await peer.switchVideo(next?next.getVideoTracks()[0]:lens?.track||camera);
         if(finished||original!==stream){stopTracks(next);return}
         endPhoto();
         photoStream=next;
         camera.enabled=!next;
+        if(lens)lens.track.enabled=!next;
         enabled.video=!next;
         $('video').textContent='Camera off';
         $('video').setAttribute('aria-pressed','false');
@@ -91,7 +121,7 @@ swap.onclick=async()=>{
             const refresh=()=>portrait.getContext('2d').drawImage(portrait,0,0,1,1,0,0,1,1);
             refresh();ticker=setInterval(refresh,1000);
         }
-    }catch{stopTracks(next);$('notice').textContent='Could not switch video. Try again.'}
+    }catch{stopTracks(next);if(!finished)$('notice').textContent='Could not switch video. Try again.'}
     finally{photoBusy=swap.disabled=false;photoControls()}
 };
 
@@ -126,6 +156,7 @@ function release(){
     clearInterval(sampleTimer);
     if(photoStream)enabled.video=true;
     endPhoto();swap.hidden=true;
+    lens?.close();lens=null;
     stopTracks(stream);stream=null;
     $('self').srcObject=null;
     $('toggles').hidden=true;
@@ -243,13 +274,13 @@ async function preview(sample){
         const result=sample?synthetic():await navigator.mediaDevices.getUserMedia({
             video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30},
                 ...($('camera').value?{deviceId:{exact:$('camera').value}}:{})},
-            audio:{echoCancellation:true,noiseSuppression:true,
-                ...($('audio').value?{deviceId:{exact:$('audio').value}}:{})}
+            audio:voiceInput($('audio').value?{deviceId:{exact:$('audio').value}}:{})
         });
         if(finished || request!==id)return stopTracks(result);
         for(const track of result.getTracks())if(!sample)track.enabled=enabled[track.kind];
         stream=result;
-        $('self').srcObject=stream;
+        lens=guestLens(result.getVideoTracks()[0],look?.value);
+        $('self').srcObject=sourceStream();
         photoControls();
         $('source').textContent=sample?'Test feed · Silent':'You';
         $('off').hidden=true;
@@ -269,6 +300,7 @@ async function preview(sample){
         });
     } catch (error) {
         if(request!==id || finished)return;
+        release();
         $('stopPreview').hidden=true;
         $('devices').hidden=false;
         await devices();
@@ -294,24 +326,28 @@ for(const select of [$('camera'),$('audio')])select.onchange=async()=>{
         changingInput=true;
         $('camera').disabled=$('audio').disabled=swap.disabled=$('mic').disabled=$('video').disabled=true;
         $('switchHint').textContent='Switching…';
-        let fresh;
+        let fresh,nextLens;
         try{
             const input=await navigator.mediaDevices.getUserMedia(video?
                 {video:{...deviceId,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}}:
-                {audio:{...deviceId,echoCancellation:true,noiseSuppression:true}});
+                {audio:voiceInput(deviceId)});
             fresh=input.getTracks()[0];
             if(finished)throw Error();
             fresh.enabled=enabled[kind]&&!(video&&photoStream);
             if(!video)await peer.switchAudio(fresh);
-            else if(!photoStream)await peer.switchVideo(fresh);
+            else {
+                nextLens=guestLens(fresh,look?.value);
+                if(!photoStream)await peer.switchVideo(nextLens?.track||fresh);
+            }
             if(finished)throw Error();
+            if(video){lens?.close();lens=nextLens;nextLens=null}
             fresh.onended=old.onended;old.onended=null;
             stream.removeTrack(old);stream.addTrack(fresh);old.stop();
             selectedInputs[select.id]=select.value;
             $('self').srcObject=sourceStream();
             $('switchHint').textContent=video&&photoStream?'Camera ready. Photo stays on.':'Device changed.';
         }catch{
-            fresh?.stop();select.value=selectedInputs[select.id];
+            nextLens?.close();fresh?.stop();select.value=selectedInputs[select.id];
             $('switchHint').textContent='Cannot switch. Previous device kept.';
         }finally{
             changingInput=false;
@@ -326,9 +362,11 @@ for(const [id,kind,on,off] of [['mic','audio','Mute mic','Unmute mic'],['video',
         const track=stream?.getTracks().find(t=>t.kind===kind);
         if(!track)return;
         track.enabled=!track.enabled;
+        if(kind==='video'&&lens)lens.track.enabled=track.enabled;
         enabled[kind]=track.enabled;
         $(id).textContent=track.enabled?on:off;
         $(id).setAttribute('aria-pressed',String(!track.enabled));
+        if(admitted)refreshSignal();
     };
 }
 $('join').onclick=()=>{
@@ -345,16 +383,108 @@ $('join').onclick=()=>{
         settings.append(document.querySelector('label[for="'+id+'"]'),$(id));
     }
     settings.append(outputPanel,$('refreshDevices'));
-    $('toggles').after(settings);
+    $('callBar').append(settings);
     $('setup').hidden=$('join').hidden=true;
     $('leave').hidden=false;
     $('status').textContent='Requesting…';
     room.send({type:'join',token,name:$('name').value.trim()});
 };
+const narrow=matchMedia('(max-width: 1000px)');
+function panel(kind,open){
+    const chat=kind==='chat';
+    if(open&&narrow.matches){
+        settings.open=false;
+        panel(chat?'mix':'chat',false);
+    }
+    $(chat?'roomChat':'personalMix').hidden=!open;
+    $(kind+'Toggle').setAttribute('aria-expanded',String(open));
+    if(chat&&open){
+        tabs(pane);
+        const feed=$('room'+pane);
+        feed.scrollTop=feed.scrollHeight;
+    }
+}
+settings.ontoggle=()=>{
+    if(settings.open&&narrow.matches){panel('chat',false);panel('mix',false)}
+};
+narrow.onchange=()=>{
+    if(narrow.matches){panel('chat',false);panel('mix',false)}
+};
+for(const kind of ['mix','chat']){
+    const button=$(kind+'Toggle');
+    button.onclick=()=>panel(kind,button.getAttribute('aria-expanded')!=='true');
+    $(kind+'Close').onclick=()=>{panel(kind,false);button.focus()};
+}
+document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    if(settings.open)settings.open=false;
+    else if(!$('personalMix').hidden)$('mixClose').click();
+    else if(!$('roomChat').hidden)$('chatClose').click();
+});
+let lastAudible=100;
+function master(){
+    const value=Number($('masterLevel').value);
+    if(value)lastAudible=value;
+    $('masterValue').textContent=value+'%';
+    playerOutput.volume=value/100;
+    reportPlayer();
+}
+$('masterLevel').oninput=master;
+const levels=[100,100,100,100];
+let mixMode='',mixTimer;
+function queueLevels(){
+    // Limit slider traffic on the existing authenticated connection.
+    if(mixTimer||!mixMode)return;
+    mixTimer=setTimeout(()=>{
+        mixTimer=null;
+        if(admitted&&!finished)room.send({type:'signal',data:{mixLevels:levels.slice()}});
+    },65);
+}
+function drawChannels(mode){
+    if(!admitted||finished||!['combined','groups'].includes(mode))return;
+    mixMode=mode;
+    const group=$('mixChannels');
+    group.replaceChildren();
+    const combined=mode==='combined';
+    const names=[combined?'Studio mix':'Host mic','Other guests','Shared desktop','Studio media'];
+    names.forEach((name,index)=>{
+        if(combined&&index>1)return;
+        const label=document.createElement('label'),value=document.createElement('output'),slider=document.createElement('input');
+        slider.type='range';slider.min=0;slider.max=100;
+        label.htmlFor=slider.id=['mixMic','mixGuests','mixScreen','mixMedia'][index];
+        label.append(name,value);
+        slider.value=combined&&!index?Math.min(levels[0],levels[2],levels[3]):levels[index];
+        value.textContent=slider.value+'%';
+        slider.oninput=()=>{
+            levels[index]=Number(slider.value);
+            if(combined&&!index)levels[2]=levels[3]=levels[0];
+            value.textContent=slider.value+'%';
+            queueLevels();
+        };
+        group.append(label,slider);
+    });
+}
+$('mixReset').onclick=()=>{
+    $('masterLevel').value=100;master();
+    levels.fill(100);drawChannels(mixMode);queueLevels();
+};
+function refreshSignal(){
+    if(finished||!admitted)return;
+    const mic=isSample?'Sample':muted?'Host muted':enabled.audio?'On':'Muted';
+    const cam=photoStream?'Photo':isSample?'Sample':enabled.video?'On':'Off';
+    $('micState').textContent=mic;
+    $('camState').textContent=cam;
+    $('myName').textContent=$('name').value+' · You';
+    $('status').textContent=(staged?'On stage':'Backstage')+(muted?' · Host muted you':'');
+    $('status').classList.toggle('onstage',staged);
+    $('notice').textContent=(staged?(studio?'May be live or recorded.':'Rehearsal only.'):'Not on stage. Host has preview access.')+' Mic: '+mic+' · Camera: '+cam;
+}
 const unread={Private:0,Public:0};
 let pane='Private';
 function tabs(next){
-    pane=next;unread[pane]=0;
+    pane=next;if(!$('roomChat').hidden)unread[pane]=0;
+    const count=unread.Private+unread.Public;
+    $('chatToggle').textContent=count?'Chat · '+count:'Chat';
     for(const key of Object.keys(unread)){
         const button=$('room'+key+'Tab'),feed=$('room'+key);
         if(!button)continue;
@@ -385,7 +515,7 @@ function message(msg){
         name.textContent=(key==='Public'?msg.platform+' · '+msg.sender:msg.role==='host'?'Host':msg.sender+' · Guest')+' ';
         line.append(name,document.createTextNode(msg.text));feed.append(line);
         if(feed.childElementCount>120)feed.firstChild.remove();
-        if(pane===key)feed.scrollTop=feed.scrollHeight;
+        if(pane===key&&!$('roomChat').hidden)feed.scrollTop=feed.scrollHeight;
         else {unread[key]++;tabs(pane)}
         return;
     }
@@ -409,13 +539,20 @@ function message(msg){
         $('camera').disabled=$('audio').disabled=false;
         canReport=msg.listenStatus===true;
         reportPlayer();
-        if($('roomChat')&&msg.chat)$('roomChat').hidden=false;
-        $('title').textContent=studio?'Guest call':'Rehearsal room';
+        document.body.classList.add('inCall');
+        $('callBar').hidden=false;
+        $('callBar').prepend($('toggles'),swap);
+        $('chatToggle').hidden=!msg.chat;
+        if(msg.chat)panel('chat',!narrow.matches);
+        $('title').textContent=studio?'Studio program':'Rehearsal room';
         $('remote').hidden=false;
-        $('roomChat')?.before($('listen'));
         $('listen').hidden=false;
         $('views').classList.add('connected');
-        peer=mediaPeer({host:false,lookup:remotePage && $('lookup').checked,outgoing:sourceStream(),video:$('return'),onAudio:checkAudio,
+        // Release gate: retain native playback outside the isolated test fixture.
+        const testPlayback=location.hostname==='127.0.0.1'&&globalThis.testFusionPlayback===true;
+        if(!testPlayback)playbackMode='native';
+        peer=mediaPeer({host:false,studioReturn:studio,lookup:remotePage && $('lookup').checked,outgoing:sourceStream(),video:$('return'),onAudio:checkAudio,
+            onPlayback:testPlayback?mode=>{playbackMode=mode;reportPlayer()}:null,
             signal:data=>room.send({type:'signal',data}),
             onLocalPause:paused=>{$('uploadPause').hidden=!paused;},
             onRemotePause:paused=>{
@@ -435,7 +572,10 @@ function message(msg){
                 });
             },failed:()=>finish('Connection failed. Ask for a new link and try another network.')});
     }
-    if(msg.type==='signal')peer?.receive(msg.data);
+    if(msg.type==='signal'){
+        if(msg.data?.mixMode!==undefined)drawChannels(msg.data.mixMode);
+        else peer?.receive(msg.data);
+    }
     if(msg.type==='stage'){
         staged=msg.on;
         peer?.setStaged(staged);
@@ -444,25 +584,25 @@ function message(msg){
         $('selfToggle').textContent='Show my preview';
     }
     if(msg.type==='mute')muted=msg.on;
-    if(admitted){
-        $('status').textContent=(staged?'On stage':'Backstage')+(muted?' · Host muted you':'');
-        $('notice').textContent=studio?(staged?'You are on stage and may be live or recorded.':'Backstage. The host can see and hear you.'):staged?
-            'Approved guests can see you on stage. This rehearsal is not broadcast.':
-            'The host can preview you privately. You are not on the rehearsal stage.';
-    }
+    if(admitted&&['admitted','mute','stage'].includes(msg.type))refreshSignal();
 }
 $('selfToggle').onclick=()=>{
     $('local').hidden=!$('local').hidden;
     $('selfToggle').textContent=$('local').hidden?'Show my preview':'Hide my preview';
 };
-let canReport=false,lastStatus,lastReport=0,lastEnergy=0,lastPackets=0,signalState='waiting';
+let canReport=false,lastStatus,lastReport=0,lastEnergy=0,lastPackets=0,signalState='waiting',playbackMode='native',lastMode;
 function reportPlayer(){
     const video=$('return');
     const hearing=playbackBlocked?'blocked':video.muted||!video.volume?'muted':!video.srcObject?'waiting':video.paused?'blocked':signalState;
-    $('listen').textContent=hearing==='blocked'?'Click to enable stage audio':video.muted?'Turn on stage audio':'Mute stage audio';
-    if(canReport&&!finished&&(hearing!==lastStatus||Date.now()-lastReport>5000)){
+    if(hearing!==lastStatus||!canReport){
+        $('heard').textContent=({blocked:'Blocked',muted:'Muted',waiting:'Waiting',active:'Receiving',quiet:'Quiet'})[hearing];
+        $('listen').textContent=hearing==='blocked'?'Enable stage audio':video.muted?'Turn on stage audio':!video.volume?'Restore volume':'Mute stage audio';
+        $('listen').classList.toggle('attention',hearing==='blocked'||hearing==='muted');
+    }
+    if(canReport&&!finished&&(hearing!==lastStatus||lastMode!==playbackMode||Date.now()-lastReport>5000)){
         lastReport=Date.now();
-        room.send({type:'signal',data:{hearing}});
+        room.send({type:'signal',data:{hearing,mixer:1,...(studio&&playbackMode!=='native'?{playback:playbackMode}:{})}});
+        lastMode=playbackMode;
         lastStatus=hearing;
     }
 }
@@ -473,13 +613,22 @@ function checkAudio(stats){
 }
 $('listen').onclick=()=>{
     const video=$('return');
-    video.muted=!playbackBlocked&&!video.muted&&!video.paused;
+    video.muted=!!video.volume&&!playbackBlocked&&!video.muted&&!video.paused;
+    if(!video.volume){$('masterLevel').value=lastAudible;master()}
     playbackBlocked=false;
     video.play().then(reportPlayer,()=>{playbackBlocked=true;reportPlayer()});
 };
 function finish(reason){
     if(finished)return;
     finished=true;
+    admitted=false;
+    clearTimeout(mixTimer);
+    document.body.classList.remove('inCall');
+    $('callBar').hidden=$('personalMix').hidden=true;
+    $('myName').textContent='';
+    $('status').classList.remove('onstage');
+    $('title').textContent='Guest green room';
+    $('selfToggle').hidden=true;
     if($('roomChat')){$('roomChat').hidden=true;$('roomPrivate').replaceChildren();$('roomPublic').replaceChildren();$('roomInput').value=''}
     peer?.close();room?.close();release();
     $('remote').hidden=true;

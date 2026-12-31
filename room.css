@@ -176,3 +176,110 @@ html:has(body.docked),body.docked{background:#161b21;font-size:12px;overflow:hid
 #roomForm{display:flex;gap:6px;margin-top:6px}
 #roomForm input{min-width:0;flex:1;margin:0}
 #roomForm button{width:auto;margin:0;padding:6px 12px}
+/* Guest Studio: one persistent player, independent of panel visibility. */
+.guest{background:#0b0e14;min-height:100dvh}
+.guest header{height:60px;padding:0 22px;flex-wrap:nowrap;background:#12161e}
+.guest .tag{color:#ffd18a;background:#362d21}
+.guest .onstage{color:#fff;background:#b73756}
+.guest #leave{color:#ff9fad;background:#351c25;border-color:#633040}
+.guest .green{padding:20px}
+.guest .guestgrid{grid-template-columns:minmax(0,1fr) clamp(308px,29vw,440px)}
+.guest #views,.guest #confidence{min-width:0}
+.guest #confidence{overflow-wrap:anywhere}
+.guest #preControls{justify-content:center;margin-top:12px}
+.guest #notice{margin:6px 0}
+.guest #setup button{min-height:36px;padding-block:7px}
+.guest #setup select{margin-bottom:7px}
+.guest .brand img{border-radius:9px}
+.guest .guesttools{padding:18px;overflow:visible}
+.guest #devices{margin-bottom:9px}
+@media(min-width:931px){
+ .guest:not(.inCall) #views{position:sticky;top:12px}
+ .guest #setup h2{padding:0;border:0;margin:10px 0 0}
+ .guest #deviceHint{margin-top:4px}
+ .guest #setup select,.guest #name{padding:7px 10px;min-height:36px}
+ .guest .guesttools button{margin-top:5px}
+ .guest #setup label{margin-bottom:3px}
+ .guest #privacy{font-size:12px}
+}
+.guest .guesttools p{font-size:13px}
+.guest #join{position:sticky;bottom:0;padding:13px}
+.guest #remote .label,.inCall .guesttools,.inCall #source,.inCall #preControls{display:none}
+.inCall{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.inCall .green{width:100%;flex:1;min-height:0;max-width:none;display:flex;flex-direction:column;margin:0;padding:0}
+.inCall .guestgrid{position:relative;flex:1;min-height:0;padding:16px 20px;display:flex;align-items:stretch;gap:18px}
+.inCall #views{display:flex;flex-direction:column;flex:1;gap:12px}
+.inCall #views h1{font-size:17px}
+.inCall .section{margin:0;min-height:30px}
+.inCall #remote{min-height:0;flex:1;width:100%;aspect-ratio:auto;background:#07090d}
+.inCall #identity,.guest #personalMix,.guest #roomChat,.guest #guestSettings[open]{background:#151a23;border:1px solid var(--line);border-radius:13px}
+.inCall #identity{display:flex;align-items:center;gap:15px;padding:10px 14px}
+.inCall #local{width:96px;flex:none;margin:0;border-radius:7px}
+.inCall #notice{margin:2px 0;font-size:13px}
+.inCall #uploadPause,.inCall #downloadPause{color:#ffd18a}
+.guest #roomChat,.guest #personalMix{display:flex;flex-direction:column;min-width:0;margin:0;padding:14px;gap:10px;width:clamp(266px,24vw,395px)}
+.guest #roomChat .buttons{flex-wrap:nowrap;gap:5px}
+.guest #roomChat .buttons button{flex:1}
+.guest #roomInfo{margin:0}
+.guest .roomLines{height:auto;min-height:0;flex:1;background:transparent;border:none;border-radius:0;border-top:1px solid var(--line);padding:12px 0}
+.guest .roomLines b{display:block;margin-bottom:3px;font-size:13px}
+.guest .roomLines div+div{margin-top:15px}
+.guest #personalMix{width:clamp(214px,18vw,300px);overflow:auto;display:block}
+.guest #personalMix label{margin:13px 0 0}
+.guest #personalMix input{padding:0;min-height:24px;margin:0;accent-color:var(--green)}
+.guest #personalMix output,.guest #personalMix dd{float:right;color:var(--green);margin:0;font-weight:600}
+.guest #personalMix dl{display:grid;grid-template-columns:auto 1fr;gap:12px;font-size:13px}
+.guest #personalMix dd{text-align:right}
+.guest #mixReset{width:100%;margin:12px 0 20px;font-size:13px}
+.guest #mixClose,.guest #roomChat #chatClose{font:22px/1 sans-serif;padding:3px 7px;min-height:30px;border:none;background:transparent;color:var(--soft)}
+.guest #callBar{display:flex;align-items:center;justify-content:center;border-top:1px solid var(--line);padding:12px;gap:8px;background:#12161e}
+.guest #callBar summary,.guest #callBar button{font-size:13px;padding:9px 12px}
+.guest #callBar summary{cursor:pointer;list-style:none;border:1px solid #384455;border-radius:8px;background:#212936;color:#fff}
+.guest #guestSettings{margin:0;padding:0;border:0}
+.guest #guestSettings[open]{position:fixed;right:14px;bottom:72px;z-index:5;width:min(348px,94vw);max-height:calc(100dvh - 145px);overflow:auto;padding:12px;box-shadow:0 15px 50px #0009}
+.guest #guestSettings[open] summary{position:sticky;top:-12px;z-index:1}
+.guest #guestSettings[open] summary:after{content:'×';float:right}
+.guest #guestSettings button{flex:1;margin:5px 0}
+.guest #callBar button[aria-expanded=true]{background:#123932;border-color:#347164;color:var(--green)}
+.guest #toggles button[aria-pressed=true],.guest #listen.attention{background:#442533;border-color:#75364b;color:#ffbdc5}
+@media(max-width:1000px){
+ .guest #personalMix,.guest #roomChat{position:absolute;inset:6px 8px 6px auto;width:min(340px,96vw);z-index:3;box-shadow:0 8px 45px #0008}
+ .guest #personalMix{inset:6px auto 6px 8px}
+ .guest #callBar{flex-wrap:wrap;gap:5px;padding:7px}
+ .guest #callBar summary,.guest #callBar button{padding:7px 9px;min-height:35px}
+ .guest #guestSettings[open]{bottom:100px;max-height:calc(100dvh - 170px)}
+}
+@media(max-width:700px){
+ .guest header{gap:6px;padding:0 9px;min-height:54px;height:auto}
+ .guest .brand{font-size:15px;margin:0;gap:6px;white-space:nowrap}
+ .guest .mode{display:none}
+ .guest .brand img{width:25px;height:25px}
+ .guest .spacer{min-width:0}
+ .guest #status{overflow-wrap:anywhere;min-width:0}
+ .guest #leave{flex:none}
+}
+@media(max-width:360px){
+ .guest .brand{font-size:0;gap:0}
+}
+@media(max-width:700px){
+ .guest #leave{font-size:12px;padding:6px;white-space:nowrap}
+ .guest #status{font-size:11px;padding:4px 6px}
+ .inCall .guestgrid{padding:8px}
+ .inCall #identity{padding:8px;gap:8px}
+ .inCall #local{width:70px}
+ .guest #callBar #toggles{gap:5px}
+ .guest #callBar summary,.guest #callBar button{font-size:12px;padding:7px}
+ .guest .guesttools{padding:12px}
+}
+@media(max-height:540px){
+ .guest header{height:46px;min-height:46px}
+ .inCall #views{gap:5px}
+ .inCall #views .section{min-height:0}
+ .inCall #views h1{font-size:13px}
+ .inCall #identity{padding:4px 9px}
+ .inCall #local{width:58px}
+ .inCall #myName{display:none}
+ .inCall .guestgrid{padding:5px 10px}
+ .guest #roomChat{gap:3px;padding:8px}
+ .guest #callBar{padding:4px}
+}
